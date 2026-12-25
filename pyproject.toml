@@ -1,0 +1,31 @@
+[project]
+name = "physical-ai-lab"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Manan Kumar", email = "mananjangra2002@outlook.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "mujoco>=4.2.0",
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+    "torch>=2.16.0",
+]
+
+[project.scripts]
+physical-ai-lab = "physical_ai_lab:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
