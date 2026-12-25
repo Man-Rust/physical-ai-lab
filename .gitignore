@@ -5,3 +5,5 @@ __pycache__/
 logs/
 *.mp4
 04_cpp_inference/inference_engine
+MUJOCO_LOG.TXT
+04_cpp_inference/quadruped_policy.onnx.data
