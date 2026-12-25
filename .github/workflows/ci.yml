@@ -1,0 +1,23 @@
+name: Physical AI Lab CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  cpp-engine-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build C++20 Inference Engine
+        run: make -C 04_cpp_inference
+
+      - name: Run PyTorch Parity, Watchdog Fault-Injection & Latency Benchmark
+        run: ./04_cpp_inference/inference_engine
+
+      - name: Verify Python Syntax Across All Modules
+        run: python3 -m py_compile 01_mujoco_control/*.py 02_rl_locomotion/*.py 03_imitation_vla/*.py 04_cpp_inference/*.py
