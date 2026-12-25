@@ -1,6 +1,6 @@
 # Physical AI Lab
 
-Hands-on robotics, optimal control, and reinforcement learning benchmarks built from scratch in **MuJoCo**, **PyTorch**, and **Modern C++**.
+Hands-on robotics, optimal control, reinforcement learning, and C++20 edge inference benchmarks built from scratch in **MuJoCo**, **PyTorch**, and **Modern C++**.
 
 ---
 
@@ -36,13 +36,23 @@ Designed a 12-DOF Spot-style quadruped (`quadruped.xml`) with 3 actuators per le
 
 ![Quadruped Benchmark](02_rl_locomotion/quadruped_benchmark.png)
 
-**Engineering Notes:**
-- **MuJoCo Contact Friction Fix:** Randomizing only floor friction initially had zero effect because MuJoCo's default contact combination uses `max(geom1, geom2)`. Randomizing both the floor and all 4 foot geoms exposed the open-loop trot's failure on ice (`2.0 s` collapse) and proved DR-PPO's 100% survival.
-- **Reward Shaping for Drift:** Increasing lateral velocity and yaw-rate penalties cut sideways drift under heavy +25% payload and 35 N shoves by **52%** (`0.98 m → 0.47 m`).
+---
+
+## Project 4: Zero-Allocation C++20 Policy Engine & Safety Watchdog (`04_cpp_inference/`)
+
+Exported the trained 12-DOF quadruped actor (`22,668` float32 parameters) to **ONNX** (`opset 18`) and raw binary weights, then built a zero-dependency, zero-heap-allocation **C++20 inference engine** wrapped with a real-time **Safety Watchdog** (catches `NaN`/`Inf` and out-of-bounds sensor spikes, clamps motor commands to `[-1, 1]`, and triggers safe E-Stop zeroing).
+
+| Metric (10,000 Single-Step Calls) | Python / PyTorch | C++20 Engine + Watchdog |
+| :--- | :---: | :---: |
+| **Mean Latency** | `11.79 µs` | **`7.62 µs`** (`-35%`) |
+| **p50 Latency** | `11.63 µs` | **`7.43 µs`** (`-36%`) |
+| **p99 Latency** | `14.27 µs` | **`8.97 µs`** (`-37%`) |
+| **PyTorch Parity (10 Golden Vectors)** | Reference | **`0.0000001` max abs error** |
+| **Fault Injection (`NaN` + `999.0` spike)** | — | **2/2 E-Stop trips caught** |
 
 ---
 
-## Quickstart (Linux / `uv`)
+## Quickstart (Linux / `uv` + `g++`)
 
 ```bash
 # Project 1: Cart-Pole LQR vs PPO & Interactive 3-DOF Arm IK
@@ -54,10 +64,14 @@ uv run python 01_mujoco_control/06_arm_ik_interactive.py
 uv run python 02_rl_locomotion/02_trot_gait.py
 uv run python 02_rl_locomotion/04_play_quadruped.py
 uv run python 02_rl_locomotion/05_dr_benchmark.py
+
+# Project 4: Export Policy & Run C++20 Inference Engine + Watchdog
+uv run python 04_cpp_inference/01_export_policy.py
+make -C 04_cpp_inference && ./04_cpp_inference/inference_engine
 ```
 
 ## Roadmap
 - [x] **01_mujoco_control:** Cart-Pole PD/LQR, from-scratch PyTorch PPO, 3-DOF Jacobian IK
 - [x] **02_rl_locomotion:** 12-DOF Quadruped open-loop trot, Residual PPO, Domain Randomization
-- [ ] **04_cpp_inference:** Deterministic C++20 ONNX Runtime policy deployment & safety watchdog
-- [ ] **03_imitation_vla:** Visuomotor imitation learning (ACT / Diffusion / SmolVLA via LeRobot)
+- [x] **04_cpp_inference:** ONNX export, zero-allocation C++20 inference engine & Safety Watchdog
+- [ ] **03_imitation_vla:** Visuomotor imitation learning (Behavior Cloning / ACT / LeRobot)

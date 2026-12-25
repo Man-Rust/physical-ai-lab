@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 logs/
 *.mp4
+04_cpp_inference/inference_engine
