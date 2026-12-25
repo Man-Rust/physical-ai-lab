@@ -11,6 +11,7 @@ np.random.seed(42)
 
 MODEL_PATH = "02_rl_locomotion/quadruped.xml"
 WEIGHTS_PATH = "02_rl_locomotion/ppo_quadruped.pt"
+FOOT_NAMES = ("fl_foot", "fr_foot", "rl_foot", "rr_foot")
 FRAME_SKIP = 10
 MAX_EP_STEPS = 200
 TARGET_SPEED = 0.80
@@ -38,14 +39,22 @@ def base_trot_angles(t):
     return np.concatenate([a, b, b, a]), phase
 
 
+def set_contact_friction(model, floor_id, foot_ids, mu):
+    """Set friction on both floor and all 4 feet so MuJoCo's max() rule applies cleanly."""
+    model.geom_friction[floor_id, 0] = mu
+    for fid in foot_ids:
+        model.geom_friction[fid, 0] = mu
+
+
 class DRQuadrupedEnv:
-    """Quadruped environment with Domain Randomization (mass, friction, shoves)."""
+    """Quadruped environment with Domain Randomization (mass, real ice friction, shoves)."""
 
     def __init__(self):
         self.model = mujoco.MjModel.from_xml_path(MODEL_PATH)
         self.data = mujoco.MjData(self.model)
         self.torso_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "torso")
         self.floor_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+        self.foot_ids = [mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, n) for n in FOOT_NAMES]
         self.default_mass = float(self.model.body_mass[self.torso_id])
         self.steps = 0
         self.push_timer = 0
@@ -63,12 +72,12 @@ class DRQuadrupedEnv:
 
     def reset(self, randomize=True):
         if randomize:
-            # Randomize torso weight (4.0 to 6.5 kg) and floor grip (0.45 to 1.3)
             self.model.body_mass[self.torso_id] = self.default_mass * np.random.uniform(0.80, 1.30)
-            self.model.geom_friction[self.floor_id, 0] = np.random.uniform(0.45, 1.30)
+            mu = float(np.random.uniform(0.30, 1.30))
+            set_contact_friction(self.model, self.floor_id, self.foot_ids, mu)
         else:
             self.model.body_mass[self.torso_id] = self.default_mass
-            self.model.geom_friction[self.floor_id, 0] = 1.0
+            set_contact_friction(self.model, self.floor_id, self.foot_ids, 1.0)
 
         mujoco.mj_setConst(self.model, self.data)
         mujoco.mj_resetDataKeyframe(self.model, self.data, 0)
@@ -86,7 +95,6 @@ class DRQuadrupedEnv:
         action = np.clip(action, -1.0, 1.0)
         self.data.ctrl[:] = base_ctrl + RESIDUAL_SCALE * action
 
-        # Random 35 N shoves during training
         if self.steps > 20 and self.steps % 45 == 0:
             self.push_timer = 4
             self.push_force = np.random.uniform(-35.0, 35.0, size=2)
@@ -106,9 +114,10 @@ class DRQuadrupedEnv:
         yaw_rate = self.data.qvel[5]
         height = self.data.qpos[2]
 
+        # Tighter straight-line & yaw penalties so the dog resists sideways drift
         r_vel = np.exp(-3.0 * (body_vel[0] - TARGET_SPEED) ** 2)
         r_upright = -2.5 * (proj_grav[0] ** 2 + proj_grav[1] ** 2)
-        r_straight = -0.8 * (body_vel[1] ** 2) - 0.4 * (yaw_rate**2)
+        r_straight = -2.0 * (body_vel[1] ** 2) - 1.2 * (yaw_rate**2)
         r_height = -6.0 * (height - 0.33) ** 2
         r_effort = -0.02 * float(np.sum(action**2))
 
@@ -162,7 +171,7 @@ def train_dr(total_updates=75, rollout_steps=1024):
     ep_reward, recent_rewards, reward_history = 0.0, [], []
     t0 = time.time()
 
-    print("Training Domain-Randomized 12-DOF PPO (75 updates) on CPU...")
+    print("Training Domain-Randomized 12-DOF PPO (real ice friction + drift control)...")
     for update in range(1, total_updates + 1):
         obs_buf, act_buf, logp_buf, rew_buf, done_buf, val_buf = [], [], [], [], [], []
 
@@ -240,9 +249,10 @@ def eval_scenario(use_ai, net, mass_scale=1.0, friction=1.0, shove_n=25.0, durat
     data = mujoco.MjData(model)
     torso_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso")
     floor_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+    foot_ids = [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, n) for n in FOOT_NAMES]
 
     model.body_mass[torso_id] *= mass_scale
-    model.geom_friction[floor_id, 0] = friction
+    set_contact_friction(model, floor_id, foot_ids, friction)
     mujoco.mj_setConst(model, data)
     mujoco.mj_resetDataKeyframe(model, data, 0)
 
@@ -294,7 +304,7 @@ if __name__ == "__main__":
 
     tests = [
         ("Normal Floor (3x 25N Shoves)", 1.00, 1.00, 25.0),
-        ("Slippery Floor (mu=0.45, 25N)", 1.00, 0.45, 25.0),
+        ("Slippery Ice (mu=0.35, 25N)", 1.00, 0.35, 25.0),
         ("Heavy +25% Mass (3x 35N Shoves)", 1.25, 1.00, 35.0),
     ]
 
@@ -313,11 +323,11 @@ if __name__ == "__main__":
         xa, ya, ta, va, da = eval_scenario(True, net, m, f, s)
         print(f"{name:<33} | {xb[-1]:+5.2f} m / {db:4.2f} m ({tb:.1f}s)   | {xa[-1]:+5.2f} m / {da:4.2f} m ({ta:.1f}s)")
 
-        if idx == 2:  # Plot the hardest test (Heavy +25% + 35N Shoves) top-down trajectory
+        if idx == 1:  # Plot the Slippery Ice top-down trajectory
             axes[1].plot(xb, yb, "--", color="#dc2626", label=f"Blind Trot (drift={db:.2f}m)")
             axes[1].plot(xa, ya, "-", color="#16a34a", linewidth=2, label=f"DR-PPO AI (drift={da:.2f}m)")
             axes[1].axhline(0, color="gray", linestyle=":", alpha=0.5)
-            axes[1].set_title("Top-Down Path: Heavy (+25%) + 3x 35N Shoves")
+            axes[1].set_title("Top-Down Path: Slippery Ice (mu=0.35) + 3x 25N")
             axes[1].set_xlabel("Forward Distance X (m)")
             axes[1].set_ylabel("Sideways Drift Y (m)")
             axes[1].legend()

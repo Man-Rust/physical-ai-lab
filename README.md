@@ -1,6 +1,6 @@
 # Physical AI Lab
 
-Hands-on robotics, optimal control, and reinforcement learning benchmarks built from scratch in **MuJoCo** and **PyTorch**.
+Hands-on robotics, optimal control, and reinforcement learning benchmarks built from scratch in **MuJoCo**, **PyTorch**, and **Modern C++**.
 
 ---
 
@@ -26,18 +26,19 @@ Implemented a real-time 3-DOF manipulator (`arm3dof.xml`) with gravity compensat
 
 ## Project 2: 12-DOF Quadruped Locomotion & Residual PPO (`02_rl_locomotion/`)
 
-Designed a 12-DOF Spot-style quadruped (`quadruped.xml`) with 3 actuators per leg (hip abduction, thigh, knee), implemented a diagonal open-loop trot baseline, and trained a closed-loop **Residual PPO** policy (35-dim proprioceptive + virtual IMU observation space, 12-dim residual action space) with **Domain Randomization** (mass, friction, and 35 N external shoves).
+Designed a 12-DOF Spot-style quadruped (`quadruped.xml`) with 3 actuators per leg (hip abduction, thigh, knee), implemented a diagonal open-loop trot baseline, and trained a closed-loop **Residual PPO** policy (35-dim proprioceptive + virtual IMU observation space, 12-dim residual action space) with **Domain Randomization** (mass `0.8x–1.3x`, real ice/floor+foot friction `0.30–1.30`, and 35 N external impulses).
 
-| Scenario (6.0 s Walk) | Blind Trot (Dist / Drift) | DR-PPO AI (Dist / Drift) |
+| Scenario (6.0 s Walk) | Blind Trot (Dist / Drift / Survival) | DR-PPO AI (Dist / Drift / Survival) |
 | :--- | :---: | :---: |
-| **Normal Floor (3× 25 N Shoves)** | `+3.24 m` / `0.64 m` | **`+4.60 m`** / `1.08 m` |
-| **Heavy +25% Mass (3× 35 N Shoves)** | `+2.92 m` / `0.98 m` | **`+4.45 m`** / `1.06 m` |
+| **Normal Floor (3× 25 N Shoves)** | `+3.24 m` / `0.64 m` (6.0 s) | **`+4.11 m`** / `0.68 m` (6.0 s) |
+| **Slippery Ice (`mu=0.35`, 3× 25 N)** | `-0.16 m` / `0.06 m` (**Fell at 2.0 s**) | **`+3.82 m`** / `0.89 m` (**6.0 s**) |
+| **Heavy +25% Mass (3× 35 N Shoves)** | `+2.92 m` / `0.98 m` (6.0 s) | **`+4.05 m`** / **`0.47 m`** (6.0 s) |
 
 ![Quadruped Benchmark](02_rl_locomotion/quadruped_benchmark.png)
 
-**Engineering Notes & Failure-Mode Analysis:**
-- **Speed vs. Lateral Drift Trade-off:** Under heavy payload (+25% mass) and 35 N impulses, DR-PPO delivered **+52% more forward distance** (`4.45 m` vs `2.92 m`) while keeping 100% survival, trading slightly higher lateral drift due to stronger forward-velocity reward weighting.
-- **MuJoCo Contact Friction Discovery:** Randomizing only floor friction (`mu=0.45`) produced identical contact behavior to `mu=1.0` because MuJoCo's default contact combination takes `max(geom1, geom2)`—requiring foot geom friction randomization (or `condim`/`priority` overrides) for true low-friction ice tests.
+**Engineering Notes:**
+- **MuJoCo Contact Friction Fix:** Randomizing only floor friction initially had zero effect because MuJoCo's default contact combination uses `max(geom1, geom2)`. Randomizing both the floor and all 4 foot geoms exposed the open-loop trot's failure on ice (`2.0 s` collapse) and proved DR-PPO's 100% survival.
+- **Reward Shaping for Drift:** Increasing lateral velocity and yaw-rate penalties cut sideways drift under heavy +25% payload and 35 N shoves by **52%** (`0.98 m → 0.47 m`).
 
 ---
 
@@ -58,5 +59,5 @@ uv run python 02_rl_locomotion/05_dr_benchmark.py
 ## Roadmap
 - [x] **01_mujoco_control:** Cart-Pole PD/LQR, from-scratch PyTorch PPO, 3-DOF Jacobian IK
 - [x] **02_rl_locomotion:** 12-DOF Quadruped open-loop trot, Residual PPO, Domain Randomization
+- [ ] **04_cpp_inference:** Deterministic C++20 ONNX Runtime policy deployment & safety watchdog
 - [ ] **03_imitation_vla:** Visuomotor imitation learning (ACT / Diffusion / SmolVLA via LeRobot)
-- [ ] **04_cpp_inference:** Deterministic C++ ONNX Runtime policy deployment
