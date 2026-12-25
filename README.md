@@ -1,6 +1,6 @@
 # Physical AI Lab
 
-Hands-on robotics, optimal control, reinforcement learning, and C++20 edge inference benchmarks built from scratch in **MuJoCo**, **PyTorch**, and **Modern C++**.
+Hands-on robotics, optimal control, reinforcement learning, imitation learning, and C++20 edge inference benchmarks built from scratch in **MuJoCo**, **PyTorch**, and **Modern C++**.
 
 ---
 
@@ -38,6 +38,19 @@ Designed a 12-DOF Spot-style quadruped (`quadruped.xml`) with 3 actuators per le
 
 ---
 
+## Project 3: Imitation Learning — 1-Step BC vs. Action Chunking (`03_imitation_vla/`)
+
+Collected 150 expert trajectories (9,000 state-action steps, `0.00 mm` teacher error) from the 3-DOF Jacobian IK arm, then trained and benchmarked **1-Step Behavior Cloning (BC)** against an **8-Step Action Chunking Policy (mini-ACT)** with exponential **Temporal Ensembling** across 50 unseen 3D targets.
+
+| Test Condition (50 Unseen Targets) | 1-Step BC (Err / Succ / Jitter) | 8-Step ACT (Err / Succ / Jitter) |
+| :--- | :---: | :---: |
+| **Clean Sensors** | `47.15 mm` / `18.0%` / `0.0236` | **`8.24 mm`** / **`74.0%`** / **`0.0105`** |
+| **Noisy Sensors (`std=0.02`)** | `143.50 mm` / `0.0%` / `0.2118` | **`26.92 mm`** / **`4.0%`** / **`0.0633`** |
+
+![BC vs ACT Comparison](03_imitation_vla/bc_vs_act.png)
+
+---
+
 ## Project 4: Zero-Allocation C++20 Policy Engine & Safety Watchdog (`04_cpp_inference/`)
 
 Exported the trained 12-DOF quadruped actor (`22,668` float32 parameters) to **ONNX** (`opset 18`) and raw binary weights, then built a zero-dependency, zero-heap-allocation **C++20 inference engine** wrapped with a real-time **Safety Watchdog** (catches `NaN`/`Inf` and out-of-bounds sensor spikes, clamps motor commands to `[-1, 1]`, and triggers safe E-Stop zeroing).
@@ -65,6 +78,11 @@ uv run python 02_rl_locomotion/02_trot_gait.py
 uv run python 02_rl_locomotion/04_play_quadruped.py
 uv run python 02_rl_locomotion/05_dr_benchmark.py
 
+# Project 3: Imitation Learning (BC vs ACT) & Live Neural Arm Viewer
+uv run python 03_imitation_vla/01_collect_demos.py
+uv run python 03_imitation_vla/02_train_bc_vs_act.py
+uv run python 03_imitation_vla/03_play_act_arm.py
+
 # Project 4: Export Policy & Run C++20 Inference Engine + Watchdog
 uv run python 04_cpp_inference/01_export_policy.py
 make -C 04_cpp_inference && ./04_cpp_inference/inference_engine
@@ -73,5 +91,5 @@ make -C 04_cpp_inference && ./04_cpp_inference/inference_engine
 ## Roadmap
 - [x] **01_mujoco_control:** Cart-Pole PD/LQR, from-scratch PyTorch PPO, 3-DOF Jacobian IK
 - [x] **02_rl_locomotion:** 12-DOF Quadruped open-loop trot, Residual PPO, Domain Randomization
+- [x] **03_imitation_vla:** Behavior Cloning vs. 8-Step Action Chunking (mini-ACT) + Temporal Ensembling
 - [x] **04_cpp_inference:** ONNX export, zero-allocation C++20 inference engine & Safety Watchdog
-- [ ] **03_imitation_vla:** Visuomotor imitation learning (Behavior Cloning / ACT / LeRobot)
